@@ -1,0 +1,73 @@
+plugins {
+    id 'application'
+    id 'checkstyle'
+    id 'com.diffplug.spotless' version '8.10.0'
+    id 'me.champeau.jmh' version '0.7.3'
+}
+
+group = 'com.turf00.template'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+application {
+    mainClass = 'com.turf00.template.App'
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+def propertyList = { String name, List<String> defaultValue ->
+    providers.gradleProperty(name)
+        .map { value -> value.split(',').collect { item -> item.trim() }.findAll { item -> !item.empty } }
+        .getOrElse(defaultValue)
+}
+
+def propertyInteger = { String name, Integer defaultValue ->
+    providers.gradleProperty(name)
+        .map { value -> value as Integer }
+        .getOrElse(defaultValue)
+}
+
+def propertyString = { String name, String defaultValue ->
+    providers.gradleProperty(name).getOrElse(defaultValue)
+}
+
+jmh {
+    profilers = propertyList('jmhProfilers', ['gc'])
+    // use avgt, throughput, sample, all, etc.
+    benchmarkMode = propertyList('jmhMode', ['avgt'])
+    timeUnit = propertyString('jmhTimeUnit', 'us')
+    fork = propertyInteger('jmhForks', 1)
+    iterations = propertyInteger('jmhIterations', 5)
+    warmupIterations = propertyInteger('jmhWarmupIterations', 3)
+}
+
+checkstyle {
+    toolVersion = '14.0.0'
+    configFile = file('config/checkstyle/checkstyle.xml')
+}
+
+spotless {
+    java {
+        googleJavaFormat()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}

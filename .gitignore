@@ -1,0 +1,13 @@
+# Gradle caches and build output
+.gradle/
+build/
+
+# Java compiler output and JVM crash logs
+*.class
+hs_err_pid*.log
+replay_pid*.log
+
+# IntelliJ IDEA
+.idea/
+*.iml
+out/
