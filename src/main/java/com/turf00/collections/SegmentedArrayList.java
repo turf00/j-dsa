@@ -8,9 +8,18 @@ import java.util.Iterator;
 import java.util.NoSuchElementException;
 
 /**
- * A mutable list stored in fixed-size array segments. Indexed insertions and removals are linear.
- * As the list expands we create new segments to store elements into. Segments are not deallocated
- * unless {@link #trimToSize()} is called.
+ * A mutable list backed by fixed-size array segments allocated as needed. It is best suited to
+ * workloads that mostly append, iterate, or read by index. Growing the list does not copy existing
+ * elements into a larger array, and indexed reads and updates take constant time. Insertions and
+ * removals near the front or middle can take linear time because later elements must shift.
+ *
+ * <p>For frequent indexed access, prefer a power-of-two segment size, such as 1,024, so index
+ * calculations use shifts and masks instead of division and remainder. Smaller segments can reduce
+ * unused slots, especially for short lists. Larger segments need fewer backing arrays but can leave
+ * more unused slots in the last segment. Call {@link #trimToSize()} to release whole segments that
+ * are no longer needed after removals.
+ *
+ * @param <T> the element type
  */
 public class SegmentedArrayList<T> extends AbstractList<T> {
 
@@ -24,10 +33,29 @@ public class SegmentedArrayList<T> extends AbstractList<T> {
   private final int maxSize;
   private int size;
 
+  /**
+   * Creates an empty list with no explicit size limit. Use this constructor when the list should
+   * grow on demand without an application-defined cap.
+   *
+   * @param sizePerArray the positive number of slots per segment; prefer a power of two for
+   *     frequent indexed access
+   * @throws IllegalArgumentException if {@code sizePerArray} is not positive
+   */
   public SegmentedArrayList(final int sizePerArray) {
     this(sizePerArray, -1);
   }
 
+  /**
+   * Creates an empty list with an optional limit on its element count. Use a positive limit when
+   * additions must stop at a fixed size. The limit does not preallocate storage.
+   *
+   * @param sizePerArray the positive number of slots per segment; prefer a power of two for
+   *     frequent indexed access
+   * @param maxSize the maximum number of elements, at least {@code sizePerArray}, or {@code -1} for
+   *     no explicit limit
+   * @throws IllegalArgumentException if {@code sizePerArray} is not positive or {@code maxSize} is
+   *     neither {@code -1} nor at least {@code sizePerArray}
+   */
   public SegmentedArrayList(final int sizePerArray, final int maxSize) {
     if (sizePerArray <= 0 || (maxSize != -1 && maxSize < sizePerArray)) {
       throw new IllegalArgumentException("Invalid sizePerArray or maxSize");
