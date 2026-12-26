@@ -177,6 +177,54 @@ public class SegmentedArrayList<T> extends AbstractList<T> {
     return true;
   }
 
+  /**
+   * Appends elements in iteration order without copying the source into a temporary array. The
+   * source may be this list or one of its views, but must not modify this list during iteration. If
+   * the element count does not match or iteration fails, the list's contents are unchanged.
+   *
+   * @param collection the source of the elements to append
+   * @param sizeToAdd the exact number of elements the source iterator must produce
+   * @return {@code true} if any elements were appended
+   * @throws IllegalArgumentException if {@code sizeToAdd} is negative or does not match the
+   *     iterator
+   * @throws IllegalStateException if the requested addition exceeds the list's maximum size
+   * @throws NullPointerException if {@code collection} is null
+   */
+  public boolean addAllOptimised(final Collection<? extends T> collection, final int sizeToAdd) {
+    if (sizeToAdd < 0) {
+      throw new IllegalArgumentException("sizeToAdd must be non-negative");
+    }
+    checkAdditionalSize(sizeToAdd);
+    final int newSize = size + sizeToAdd;
+    final Iterator<? extends T> iterator = collection.iterator();
+    if (sizeToAdd > 0) {
+      ensureRows(newSize);
+    }
+
+    // Keep staged elements beyond the visible list until the source has been fully read.
+    int writeIndex = size;
+    try {
+      while (writeIndex < newSize && iterator.hasNext()) {
+        put(writeIndex, iterator.next());
+        writeIndex++;
+      }
+      if (writeIndex != newSize || iterator.hasNext()) {
+        throw new IllegalArgumentException("sizeToAdd does not match the source element count");
+      }
+      size = newSize;
+    } finally {
+      while (writeIndex > size) {
+        put(--writeIndex, null);
+      }
+    }
+
+    if (sizeToAdd == 0) {
+      return false;
+    }
+    modCount++;
+    return true;
+  }
+
   /** Releases unused backing rows and outer-array slots without changing the list's elements. */
   public void trimToSize() {
     final int rows = size == 0 ? 0 : rowOf(size - 1) + 1;

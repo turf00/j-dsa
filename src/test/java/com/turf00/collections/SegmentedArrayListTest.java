@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import java.util.AbstractCollection;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.ConcurrentModificationException;
@@ -110,6 +112,105 @@ final class SegmentedArrayListTest {
     expected.addAll(new ArrayList<>(expected));
     assertThat(actual).containsExactlyElementsOf(expected);
     assertThat(actual.addAll(List.of())).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 3, 4})
+  void optimised_add_all_appends_across_segments_using_only_the_source_iterator(final int rowSize) {
+    final SegmentedArrayList<String> list = new SegmentedArrayList<>(rowSize);
+    list.add("a");
+    final Iterator<String> previousIterator = list.iterator();
+    final List<String> values = Arrays.asList("b", null, "d", "e", "b");
+    final AbstractCollection<String> source =
+        new AbstractCollection<>() {
+          @Override
+          public Iterator<String> iterator() {
+            return values.iterator();
+          }
+
+          @Override
+          public int size() {
+            throw new AssertionError("The caller already supplied the size");
+          }
+
+          @Override
+          public Object[] toArray() {
+            throw new AssertionError("The source should not be copied");
+          }
+        };
+
+    assertThat(list.addAllOptimised(source, values.size())).isTrue();
+
+    assertThat(list).containsExactly("a", "b", null, "d", "e", "b");
+    assertThatThrownBy(previousIterator::next).isInstanceOf(ConcurrentModificationException.class);
+  }
+
+  @Test
+  void optimised_add_all_can_append_the_list_itself_and_its_view() {
+    final SegmentedArrayList<String> list = new SegmentedArrayList<>(2);
+    list.addAll(List.of("a", "b", "c"));
+
+    assertThat(list.addAllOptimised(list, 3)).isTrue();
+    assertThat(list).containsExactly("a", "b", "c", "a", "b", "c");
+    assertThat(list.addAllOptimised(list.subList(1, 4), 3)).isTrue();
+    assertThat(list).containsExactly("a", "b", "c", "a", "b", "c", "b", "c", "a");
+  }
+
+  @Test
+  void optimised_add_all_checks_count_and_capacity_without_changing_contents_on_failure() {
+    final SegmentedArrayList<String> list = new SegmentedArrayList<>(2, 4);
+    list.add("a");
+    final Iterator<String> iterator = list.iterator();
+
+    assertThat(list.addAllOptimised(List.of(), 0)).isFalse();
+    assertThatThrownBy(() -> list.addAllOptimised(List.of(), -1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> list.addAllOptimised(List.of("x"), 0))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> list.addAllOptimised(List.of("x", "y"), 3))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> list.addAllOptimised(List.of("x", "y", "z"), 2))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> list.addAllOptimised(List.of("b", "c", "d", "e"), 4))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(list).containsExactly("a");
+    assertThat(list.elements[0][1]).isNull();
+    assertThat(list.elements[1]).containsOnlyNulls();
+    assertThat(iterator.next()).isEqualTo("a");
+    assertThat(list.addAllOptimised(List.of("b", "c", "d"), 3)).isTrue();
+    assertThat(list).containsExactly("a", "b", "c", "d");
+  }
+
+  @Test
+  void optimised_add_all_clears_staged_elements_if_the_source_throws() {
+    final SegmentedArrayList<String> list = new SegmentedArrayList<>(2);
+    list.add("a");
+    final List<String> view = list.subList(0, 1);
+    final IllegalStateException failure = new IllegalStateException("Source read failed");
+    final List<String> source =
+        new AbstractList<>() {
+          @Override
+          public String get(final int index) {
+            if (index == 1) {
+              throw failure;
+            }
+            return "b";
+          }
+
+          @Override
+          public int size() {
+            return 2;
+          }
+        };
+
+    assertThatThrownBy(() -> list.addAllOptimised(source, 2)).isSameAs(failure);
+
+    assertThat(list).containsExactly("a");
+    assertThat(view).containsExactly("a");
+    assertThat(list.elements[0][1]).isNull();
+    assertThat(list.addAllOptimised(List.of("c", "d"), 2)).isTrue();
+    assertThat(list).containsExactly("a", "c", "d");
   }
 
   @Test
