@@ -1,35 +1,31 @@
-# template-j25
+# j-dsa: Data Structures and Algorithms in Java
 
-Base Java application template for building other Java project templates.
+A Java 25 repository for implementing, testing, and benchmarking data structures and algorithms.
 
-## Requirements
+## Implementations
 
-- Java 25.
-- The checked-in Gradle Wrapper. A system Gradle installation is not required.
-- Gradle can provision a Java 25 toolchain through the Foojay resolver when a local JDK 25 is not already installed.
+- [`SegmentedArrayList`](src/main/java/com/turf00/collections/SegmentedArrayList.java) is a mutable list backed by fixed-size array segments. It allocates new segments as needed when the list grows. See its [unit tests](src/test/java/com/turf00/collections/SegmentedArrayListTest.java) and [JMH benchmarks](src/jmh/java/com/turf00/collections/SegmentedArrayListBenchmark.java).
 
-## Commands
+## Build and test
 
-```sh
-./gradlew run
-./gradlew test
-./gradlew check
-./gradlew jmh
-./gradlew spotlessApply
-```
-
-The same workflow is also available through Make:
+Use the checked-in Gradle wrapper; no system Gradle installation is required. If a Java 25 JDK is not installed, Gradle can provision the toolchain through Foojay.
 
 ```sh
-make run
-make test
-make check
-make jmh
-make format
+./gradlew build          # Assemble and run all checks
+./gradlew test           # Run unit tests and generate coverage reports
+./gradlew check          # Run tests, Checkstyle, and Spotless checks
+./gradlew spotlessApply  # Apply formatting fixes
 ```
 
-`./gradlew check` runs tests, Checkstyle, and Spotless formatting checks. Formatting is fixed explicitly with `./gradlew spotlessApply`.
-`./gradlew jmh` runs the [`SegmentedArrayList` benchmarks](src/jmh/java/com/turf00/collections/SegmentedArrayListBenchmark.java) against `java.util.ArrayList`.
+The same commands are available through `make build`, `make test`, `make check`, and `make format`. [GitHub Actions](.github/workflows/ci.yml) runs the build on pull requests and pushes to `main`.
+
+### Coverage
+
+JaCoCo generates reports at `build/reports/jacoco/test/html/index.html` (HTML) and `build/reports/jacoco/test/jacocoTestReport.xml` (XML). Run `./gradlew jacocoTestReport` to generate them directly.
+
+## Benchmarks
+
+Run `./gradlew jmh` or `make jmh` to compare `SegmentedArrayList` with `java.util.ArrayList`.
 
 - `grow*` starts with empty lists and appends the same preallocated object through multiple storage expansions. Compare `gc.alloc.rate.norm` (`B/op`) at the same size for total bytes allocated while building one list, including discarded backing arrays.
 - `iterate*` traverses prebuilt lists with their standard iterators and returns a checksum. Compare `Score` at the same size for the time to traverse one list. The segmented list uses 1,024 slots per segment in both workloads.
@@ -51,12 +47,3 @@ The Make target accepts matching variables:
 ```sh
 make jmh JMH_PROFILERS=gc JMH_MODE=thrpt JMH_TIME_UNIT=us JMH_FORKS=1 JMH_ITERATIONS=1 JMH_WARMUP_ITERATIONS=1
 ```
-
-## Template Replacement Points
-
-- Project name: `template-j25` in `settings.gradle`, README content, and sample output.
-- Group and package: `com.turf00.template`.
-- Main class: `com.turf00.template.App`.
-- Version: `0.1.0-SNAPSHOT`.
-
-Derived templates should keep the Gradle Wrapper, Java toolchain, test stack, and verification lifecycle unless they intentionally replace those conventions.
